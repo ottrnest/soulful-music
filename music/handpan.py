@@ -59,6 +59,11 @@ def tak(r):
     e=np.exp(-np.arange(n)/(.005*SR))*np.minimum(1,np.arange(n)/(.001*SR))
     z=sosfilt(butter(2,[300,3800],'band',fs=SR,output='sos'),r.randn(n,2),axis=0)
     return ((x+.5*z*e[:,None])*np.linspace(1,0,n)[:,None]).astype('f4')
+def thump():
+    """soft chest thump, felt more than heard"""
+    n=int(.7*SR); t=np.arange(n)/SR; f=52+16*np.exp(-t/.05)
+    x=np.sin(2*np.pi*np.cumsum(f)/SR)*np.exp(-t/.12)*(1-np.exp(-t/.012))*np.linspace(1,0,n)
+    return np.stack([x,x],1).astype('f4')
 def halo(i,r):
     """octave-up glow that rises out of a note, feeds the room only"""
     n=int(9*SR); t=np.arange(n)/SR; e=(1-np.exp(-t/.9))*np.exp(-t/2.4)*np.linspace(1,0,n); o=np.zeros((n,2))
@@ -201,6 +206,7 @@ def render(dur,out,seed=999,only=None):
                     if m>0: S[b:b+m,0]+=x[:m,1]*Rr*dg; S[b:b+m,1]+=x[:m,0]*L*dg
                 continue
             if k=='tak': st=taks[r.randint(12)]*(.32*v); dg,sg=1,.6
+            elif k=='heart': st=thump()*(.16*v); dg,sg=1,.12
             elif k=='pad': st=pads[i][r.randint(3)]*(.053*v); dg,sg=.8,.5
             elif k=='air': st=airs[r.randint(10)]*(.024*v); dg,sg=1,.35
             elif k=='bowl': st=bowls[i]*(.20*v); dg,sg=.8,.6
