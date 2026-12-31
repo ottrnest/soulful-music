@@ -174,7 +174,7 @@ if look=='water':
     area((-.9,.75,.75),(0,0,-.1),.5,1050,(1,.62,.32)); area((.9,-.35,1.0),(0,0,-.1),.9,200,(.45,.68,1)); area((0,1.4,.9),(0,0,0),.8,260,(.4,.65,1))
 elif look=='sand':
     import field as F_
-    cam_p,cam_t,lens=(.13,-1.50,.115),(0,0,-.130),36
+    cam_p,cam_t,lens=(.02,-1.50,.125),(-.135,0,-.130),36
     LEVEL=POOL+.004
     SAND=mat('sand',(.62,.47,.33),.9); a=nd(SAND,'ShaderNodeTexNoise',Scale=90.0,Detail=2.0); ln(SAND,coord(SAND),a.inputs['Vector']); ln(SAND,ramp(SAND,a.outputs['Fac'],[(.3,(.40,.28,.18)),(.5,(.66,.50,.35)),(.72,(.86,.72,.54))]),P(SAND).inputs['Base Color']); bump(SAND,a.outputs['Fac'],.5,.02)
     SG=grid('sand',F_.X0,F_.X1-F_.D,F_.Y0,F_.Y1-F_.D,F_.R.shape[1],SAND,lambda X,Y:np.zeros_like(X)+LEVEL,F_.R.shape[0])
@@ -237,7 +237,7 @@ if PLATES:
     st=sc.render.image_settings; st.file_format='TIFF'; st.color_depth='16'; st.color_mode='RGB'; im.save_render(out+'/lut.tif',scene=sc); st.file_format='OPEN_EXR'; st.color_depth='32'
     for n in LAMPS: lamp(n); shot('flat_'+n,SPP,SUN,0)
     lamp('noon'); shot('flat_amb',SPP,0,AMB)
-    rd=sc.render; rd.use_border=True; rd.border_min_x,rd.border_max_x,rd.border_min_y,rd.border_max_y=.22,.78,.15,.62
+    rd=sc.render; rd.use_border=True; rd.border_min_x,rd.border_max_x,rd.border_min_y,rd.border_max_y=.34,.86,.15,.62
     for n in range(11): shot('glow%d'%n,max(8,SPP//3),0,0,MASK[n])
     rd.use_border=False
     if W<1000:                                  # full renders with raked sand, to compare the painter with

@@ -9,7 +9,7 @@ RIM, POOL, PITCH, DEEP = .262, -.335, .026, .0045            # steel edge, groun
 X0, X1, Y0, Y1, D = -1.25, 1.25, -.66, 1.10, .002
 xs, ys = np.arange(X0, X1, D), np.arange(Y0, Y1, D); GX, GY = np.meshgrid(xs, ys)
 # name, x, y, radius where it meets the sand, number of raked rings around it, how strongly it echoes
-THINGS = [('bowl0', -.50, .42, .070, 4, .55), ('bowl1', .52, .47, .055, 3, .55), ('rock', -.63, .00, .088, 4, .65), ('pebble', -.485, -.105, .036, 2, .5), ('cairn', .62, .02, .078, 4, .65)]
+THINGS = [('bowl0', -.40, .47, .066, 4, .55), ('bowl1', .50, .36, .050, 3, .55), ('rock', -.66, .13, .104, 5, .65), ('pebble', -.505, -.005, .036, 2, .5), ('cairn', -.635, .64, .062, 3, .6)]
 SWAY = 2.5                                                    # how far the lines lean with a passing ripple
 sig = lambda v: 1/(1+np.exp(-np.clip(v, -40, 40)))
 R = np.hypot(GX, GY).astype('f4'); DIST = [np.hypot(GX-x, GY-y).astype('f4') for _, x, y, *_ in THINGS]

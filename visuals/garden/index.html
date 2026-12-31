@@ -1,0 +1,36 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sand garden studio</title>
+<meta name="claude:search" content="A 3D raked sand garden to play with. A handpan sits among rocks and singing bowls, and every note sends ripples through the sand. Tap the handpan to play it, drag rocks and bowls, change the light from dawn to moon, set the wind, ripples and camera, and save looks. Also called a zen garden simulator or scene editor.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Marcellus&display=swap">
+<style>
+:root{--bg:#33222a;--up:#4a323a;--ink:#fbeadf;--dim:#d6b9ae;--rose:#f3a88d;--on:#2c1a20}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--bg);color:var(--ink);color-scheme:dark;font:16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#view{position:relative;overflow:hidden;background:#b99482}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}canvas:focus-visible{outline:3px solid var(--rose);outline-offset:-3px}
+#load{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:24px;background:#b99482;color:#33222a;font:400 30px/1.15 Marcellus,Georgia,serif}#load progress{width:200px;margin:auto;accent-color:#33222a}
+.over{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}.over>*{pointer-events:auto}.over #hide{margin-left:auto}
+button{font:600 15px/1.1 Figtree,system-ui,sans-serif;color:var(--ink);background:var(--up);border:0;border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}button:disabled{opacity:.45;cursor:default}button.go,button[aria-pressed=true],button[aria-selected=true]{background:var(--rose);color:var(--on)}
+#panel{display:grid;grid-template-rows:auto auto minmax(0,1fr);height:min(46vh,400px);padding:10px max(16px,env(safe-area-inset-left)) 0 max(16px,env(safe-area-inset-right))}
+header{display:flex;align-items:center;gap:8px;padding-bottom:8px}h1{font:400 24px/1.05 Marcellus,Georgia,serif;margin:0 auto 0 0}
+#tabs{display:grid;grid-template-columns:5fr 5fr 5fr 5fr 6.4fr 6.6fr;gap:0;background:var(--up);border-radius:12px}#tabs button{padding:0;border-radius:12px;font-size:14px}
+#box{overflow-y:auto;overscroll-behavior:contain;padding:14px 0 max(20px,env(safe-area-inset-bottom));scrollbar-width:thin;scrollbar-color:var(--dim) transparent}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.row button{flex:1 1 auto}
+label.s{display:grid;grid-template-columns:1fr auto;margin-bottom:8px}label.s output{color:var(--dim);font-variant-numeric:tabular-nums}label.s input{grid-column:1/-1}
+input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:36px;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--rose) var(--f,50%),#6b4d55 var(--f,50%))}input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#6b4d55}input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--rose)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-9px;border-radius:50%;background:var(--ink);border:0}input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--ink);border:0}
+p{margin:0 0 12px;color:var(--dim);max-width:62ch}h2{font:600 16px/1.2 Figtree,system-ui,sans-serif;margin:6px 0 10px}
+#name{flex:1 1 130px;min-height:44px;border:0;border-radius:10px;background:#fbeadf;color:#33222a;font:500 16px Figtree,system-ui,sans-serif;padding:0 12px;user-select:text;-webkit-user-select:text}
+.saved{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:8px}.saved button:first-child{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#say{position:absolute;top:12px;left:12px;right:12px;margin:auto;width:fit-content;max-width:calc(100% - 24px);background:var(--bg);color:var(--ink);padding:10px 16px;border-radius:10px;font-weight:500;pointer-events:none;transition:opacity .25s}#say:empty,#say.off{opacity:0}
+body.clean{grid-template-rows:minmax(0,1fr) 0}body.clean #panel{display:none}
+@media(min-width:820px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) 400px}#panel{height:100%;padding:18px 22px 0}body.clean{grid-template:minmax(0,1fr)/minmax(0,1fr) 0}h1{font-size:30px}}
+@media(max-width:819px) and (orientation:landscape) and (max-height:520px){body{grid-template:minmax(0,1fr)/minmax(0,1fr) 340px}#panel{height:100%}body.clean{grid-template:minmax(0,1fr)/minmax(0,1fr) 0}}
+@media(prefers-reduced-motion:reduce){#say{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script></head><body>
+<main id="view"><canvas id="c" tabindex="0" aria-label="Sand garden. Tap the handpan to play, drag rocks and bowls to move them, drag the sand to turn the camera. Keys 1 to 9, 0 and minus play notes."></canvas><div id="load"><span id="loadt">Raking the sand</span><progress id="bar" max="1" value=".1"></progress></div>
+<div class="over"><button id="play" class="go">Play music</button><button id="wipe">Smooth sand</button><button id="hide">Full view</button></div><div id="say" role="status" class="off"></div></main>
+<section id="panel" aria-label="Controls"><header><h1>Sand garden</h1><button id="undo" disabled>Undo</button><button id="reset">Reset</button></header><div id="tabs" role="tablist"></div><div id="box"></div></section>
+<audio id="music" src="music.mp3" loop preload="none"></audio>
+<script type="module" src="app.js"></script></body></html>

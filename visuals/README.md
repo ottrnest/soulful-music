@@ -40,8 +40,16 @@ moment of the recording, and turns that into the height of the sand:
 
 The last three numbers are the seconds at which dawn turns to noon, noon to sunset and sunset to moonlight.
 Without them the changes come at 25, 50 and 75 minutes and take ten minutes each.
-Long videos can be made in parts: give each part its own start and end, then join them.
+`film.py` makes a long video in parts, several at a time, and joins them. Run it again to carry on after a stop:
+
+    python film.py layers notes.json music.flac out.mp4 5400
 
 It works out slope, self-shadow and line of sight for the rings. Compared with
 full Blender frames at 960x540, sand pixels correlate at 0.92 at dawn and 0.91 at sunset, and at 0.78 at noon and
 0.76 in moonlight, where the rings have less contrast.
+
+## Sand garden studio
+
+`garden/` is a web page for trying the scene by hand. `garden.js` draws the garden with three.js, using the same
+rules for ripples, echoes and wind as the video and the same colour table. `app.js` holds the controls. Put a `music.mp3`
+that matches `notes.json` next to `index.html` and serve the folder with any web server. Tapped notes are made in the browser.
