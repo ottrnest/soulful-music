@@ -7,6 +7,7 @@ Ancient forms of 寧 and 靜 bloom in ink on rice paper, breathe slowly, and dar
     sh render_film.sh notes.json seal.ttf pieces/   # the 30-minute video, in one-minute pieces without sound
 
 - `brush.py` writes each word with a moving brush. Stroke centre lines are traced from the sourced glyphs. Stroke order, pressure and dry streaks are our interpretation.
+- `SLOW` sets the pace of the brush. `wisps()` and `smoke()` draw the ink that drifts off the strokes.
 - `film()` in `brush.py` holds the order and timing of the words. `hand()` holds the handwriting motion.
 - `ink.py` is the first version, where the ink only blooms. Looks: `film`, `parts`, `melt`, `pair`, `close`, `echo`, `dusk`.
 

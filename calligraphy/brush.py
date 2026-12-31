@@ -40,6 +40,7 @@ for _ in range(1500):
         pts.append((x, y)); an += rng.normal(0, .22); x += np.cos(an) * 7 * K; y += np.sin(an) * 7 * K
     d.line(pts, fill=int(rng.integers(60, 200)))
 fibre = nd.gaussian_filter(np.asarray(fib, np.float32) / 255, .7 * K)
+SLOW = 5  # joy's pace: strokes take five times longer than a quick hand
 paper = 247 + .7 * noise(.7) + noise(26 * K) - 7 * fibre
 grain = .5 * noise(1.5 * K) + .7 * noise(5 * K) + 4 * (fibre - fibre.mean())
 pool = noise(22 * K)
@@ -119,21 +120,27 @@ def hand(p, w, r):
     bell = np.exp(-(np.log(x / (1.04 - x)) + .35) ** 2 / 2.6) / (x * (1.04 - x)) ** .15
     turn = np.unwrap(np.arctan2(*np.gradient(p, axis=0).T[::-1]))
     k = np.abs(nd.gaussian_filter1d(turn, 5, order=1)) / ds
-    v = (bell / bell.max() + .10) * ((k + .0022) / .0022) ** (-1 / 3)
+    v = (bell / bell.max() + .05) * ((k + .0022) / .0022) ** (-1 / 3)
     v = nd.gaussian_filter1d(v, max(n / 40, 1), mode='nearest')
     v *= 1 + .10 * nd.gaussian_filter1d(r.standard_normal(n), n / 7) * np.sqrt(n / 2)
-    v = v.clip(.06 * v.max()); t = np.cumsum(ds / v); t = (t - t[0]) / (t[-1] - t[0])
+    v = v.clip(.05 * v.max()); t = np.cumsum(ds / v); t = (t - t[0]) / (t[-1] - t[0])
     return t, v / v.mean()
 
 notes = [(n['t'], n['vel']) for n in json.load(open(a.notes)) if n['kind'] in ('pan', 'bowl')]
 
+STEP = .1; AGES = 200; AGE = np.arange(AGES, dtype=np.float32) * STEP  # a wisp lasts 20 s
+LAYERS = [(0, 30), (30, 75), (75, 130), (130, 200)]; SOFT = [1.5, 2.4, 4.2, 7.5]
+_e = np.random.default_rng(11)
+EDDIES = [(np.cos(q) / l, np.sin(q) / l, _e.uniform(0, 6.28), m) for l, m, k in ((95, 11, 4), (42, 9, 5), (20, 5, 5))
+          for q in _e.uniform(0, 6.28, k)]
+
 class Word:
-    def __init__(s, name, cx, cy, height, start, end, write=15, stamp=False, phase=0, gain=1):
+    def __init__(s, name, cx, cy, height, start, end, write=15, stamp=False, phase=0, gain=1, only=None, wisps=.55):
         start = next((n for n, v in notes if start <= n < start + 4 and v > .3), start)  # the first touch lands on a note
         s.start, s.end, s.phase, s.gain = start, end, phase, gain
         r = np.random.default_rng(sum(map(ord, name)) + int(start))  # no two writings are the same
         scale = H * height / 1000
-        lines = trace(name)
+        lines = trace(name)[:only]
         # One movement: the brush swings from stroke to stroke, trailing a thread when the next one is near.
         legs, cost = [], []
         for i, (p, w) in enumerate(lines):
@@ -147,8 +154,9 @@ class Word:
             legs.append((p, w))
             # Long strokes are written faster than short ones, so time grows slower than length.
             cost.append(.32 + .058 * np.hypot(*np.diff(p, axis=0).T).sum() ** .52 * (.9 + .25 * r.random()))
-        at = start + np.concatenate([[0], np.cumsum(cost)]) / sum(cost) * write
-        s.written = start + write
+        # `write` is the time a quick hand would need. Lifts slow down less, so the page never seems stuck.
+        cost = np.array(cost) / sum(cost) * write * np.where([w > 0 for _, w in legs], SLOW, SLOW * .4)
+        at = start + np.concatenate([[0], np.cumsum(cost)]); s.written = at[-1]
         g = 70  # units of room around the word
         pts = np.concatenate([p for p, _ in legs])
         x0 = int(max(W * cx + (pts[:, 0].min() - 500 - g) * scale, 0)); x1 = int(min(W * cx + (pts[:, 0].max() - 500 + g) * scale, W))
@@ -189,7 +197,7 @@ class Word:
             tone = .90 + .08 * np.abs(v).clip(0, 1) ** 3 + .02 * b.clip(-2, 2) if w else .42
             ink = np.where(ok, body * tone, 0).reshape(hh, ww).astype(np.float32)
             when = t0 + (t1 - t0) * tm
-            s.legs.append((bx, ink, (when[k] + .035 * np.abs(b)).reshape(hh, ww).astype(np.float32), t0, t1))
+            s.legs.append((bx, ink, (when[k] + .035 * SLOW * np.abs(b)).reshape(hh, ww).astype(np.float32), t0, t1))
         s.full = np.zeros(s.pool.shape, np.float32); s.arrive = np.full(s.pool.shape, s.written, np.float32)
         for bx, ink, when, *_ in s.legs:
             s.arrive[bx] = np.where(ink > s.full[bx], when, s.arrive[bx]); s.full[bx] = np.maximum(s.full[bx], ink)
@@ -199,6 +207,7 @@ class Word:
         warp = nd.gaussian_filter(s.full, 2.2 * K)
         s.bleed = smooth((warp * (1 + .22 * gr) - .14) / .72) * .9
         s.halo = nd.gaussian_filter(s.full, 8 * K); s.melt = nd.gaussian_filter(s.full, 22 * K)
+        s.wisps(legs, at, r, scale, cx, cy, wisps)
         s.stamp = None
         if stamp:
             n = int(44 * K); m = int(n * 1.72); h = int(n * .80)
@@ -213,6 +222,44 @@ class Word:
             X = int(x1 - g * scale * .8); Y = int(y1 - g * scale - m)
             s.stamp = (np.s_[Y:Y + m, X:X + n], red)
 
+    def wisps(s, legs, at, r, scale, cx, cy, amount):
+        """Threads of ink that lift off the wet strokes. Each follows a fixed curling path and sways as it goes,
+        so any frame can be drawn on its own."""
+        s.amount = amount
+        P, T = [], []
+        for (p, w), t0, t1 in zip(legs, at, at[1:]):
+            if w <= 0: continue
+            tm = hand(p, w, r)[0]
+            for _ in range(max(int(np.hypot(*np.diff(p, axis=0).T).sum() / 55), 1)):
+                k = r.integers(len(p)); a0 = r.uniform(0, 6.28)
+                for j in range(5):  # neighbours travel together as a ribbon
+                    P.append(p[min(k + j * 2, len(p) - 1)] + r.normal(0, 3, 2)); T.append((t0 + (t1 - t0) * tm[k], a0 + j * .13, r.uniform(.6, 1)))
+        s.T = np.array(T, np.float32)
+        x = np.stack([W * cx + (np.array(P)[:, 0] - 500) * scale, H * cy + (np.array(P)[:, 1] - 500) * scale], 1) / K
+        path = [x]
+        for i in range(AGES - 1):  # drift up and to the right, curling through a still field of eddies
+            X, Y = path[-1].T; v = np.zeros_like(x)
+            for kx, ky, ph, m in EDDIES:
+                c = np.cos(kx * X + ky * Y + ph) * m; v += np.stack([c * ky, -c * kx], 1) / np.hypot(kx, ky)
+            path.append(path[-1] + (v + [5.5, -5.0]) * smooth((i + 3) / 14) * STEP)
+        s.path = np.stack(path, 1).astype(np.float32)
+
+    def smoke(s, t, acc):
+        """Add this word's wisps to acc, one half-size layer per range of ages."""
+        if not s.amount or t < s.start: return
+        sway = np.stack([np.sin(.42 * t - .33 * AGE[None] + s.T[:, 1:2]), np.cos(.31 * t - .27 * AGE[None] + 1.7 * s.T[:, 1:2])], -1)
+        pos = (s.path + sway * (AGE ** 1.25 * .75)[None, :, None]) * K / 2
+        born = t - AGE[None] - s.T[:, :1]  # how long after the brush passed this bit of ink left the stroke
+        rate = smooth(born / 1.5) * (.38 + .62 * np.exp(-np.maximum(born, 0) / 14)) * smooth((s.end + 5 - (t - AGE[None])) / 5)
+        rate = rate * s.T[:, 2:3] * (1 - AGE / AGE[-1])[None] ** 1.4 * smooth(AGE / 1.2)[None] * s.amount * s.gain
+        h, w = H // 2, W // 2
+        for i, (a0, a1) in enumerate(LAYERS):
+            x, y, m = pos[:, a0:a1, 0].ravel(), pos[:, a0:a1, 1].ravel(), rate[:, a0:a1].ravel()
+            ok = (m > .003) & (x >= 0) & (y >= 0) & (x < w - 1) & (y < h - 1); x, y, m = x[ok], y[ok], m[ok]
+            xi, yi = x.astype(int), y.astype(int); fx, fy = x - xi, y - yi
+            for dx, dy, q in ((0, 0, (1-fx)*(1-fy)), (1, 0, fx*(1-fy)), (0, 1, (1-fx)*fy), (1, 1, fx*fy)):
+                acc[i] += np.bincount((yi + dy) * w + xi + dx, q * m, h * w).reshape(h, w)
+
     def live(s, t): return s.start <= t <= s.end + 11
     def out(s, t): return smooth((t - s.end) / 11)
 
@@ -223,7 +270,7 @@ class Word:
             sharp = np.zeros_like(s.full)
             for bx, ink, when, t0, t1 in s.legs:
                 if t < t0: break
-                now = ink if t > t1 + .4 else ink * smooth((t - when) / .07)
+                now = ink if t > t1 + 2 else ink * smooth((t - when) / (.07 * SLOW))
                 sharp[bx] = np.maximum(sharp[bx], now)
         else: sharp = s.full
         wet = 1 - smooth((t - s.arrive) / 7)  # fresh ink is blacker, then settles
@@ -235,25 +282,25 @@ class Word:
 def sample():
     return [Word('shang-ning', .5, .5, .66, 2, 36, write=17, stamp=True),
             Word('han-ning', .5, .5, .70, 42, 1e4, write=20, stamp=True)]
+def close():
+    return [Word('shang-ning', .5, .60, 1.25, 1, 1e4, write=14, only=7, wisps=1.3)]
 def words_only():
     return [Word(n, .11 + .195 * i, .5, .36, -30, 1e4, write=15) for i, n in enumerate(GLYPHS)]
 def film():
-    """30 minutes. New words come about once a minute at first, then further and further apart."""
+    """30 minutes. The slow writing is the event; words come closer together early on and further apart later."""
     J, N, S = 'han-jing', 'han-ning', dict(stamp=True)
-    plan = [  # name, x, y, height, start, end, seconds of writing, extras
-        ('shang-ning', .5, .5, .68, 2, 60, 17, S), ('shang-ning-2', .5, .5, .68, 69, 122, 13, S),
-        ('han-ning-2', .5, .5, .70, 131, 196, 19, S), (N, .5, .5, .70, 205, 280, 20, S),
-        (J, .5, .5, .66, 289, 378, 22, S),
-        (N, .5, .27, .42, 388, 505, 20, {}), (J, .5, .735, .40, 414, 505, 22, dict(stamp=True, phase=np.pi)),
-        ('shang-ning', .36, .5, .74, 516, 660, 20, S), (J, .66, .5, .56, 671, 818, 25, S),
-        ('shang-ning-2', .5, .5, .74, 830, 1010, 18, S),
-        ('shang-ning', .5, .5, .90, 1022, 1268, 26, dict(gain=.24, phase=np.pi)), (N, .5, .47, .36, 1066, 1262, 26, S),
-        (N, .5, .27, .42, 1282, 1520, 26, {}), (J, .5, .735, .40, 1316, 1522, 28, dict(stamp=True, phase=np.pi)),
-        (J, .68, .5, .46, 1540, 1772, 32, S)]
+    plan = [  # name, x, y, height, start, end, quick-hand seconds of writing (times SLOW), extras
+        ('shang-ning', .5, .5, .68, 2, 112, 17, S), ('shang-ning-2', .5, .5, .68, 122, 218, 13, S),
+        ('han-ning-2', .5, .5, .70, 228, 360, 19, S),
+        ('shang-ning', .5, .60, 1.25, 370, 500, 14, dict(only=7, wisps=1.3)),  # inside the ink
+        (N, .5, .5, .70, 512, 660, 20, S), (J, .5, .5, .66, 672, 838, 22, S),
+        (N, .5, .27, .42, 850, 1110, 20, {}), (J, .5, .735, .40, 946, 1112, 22, dict(stamp=True, phase=np.pi)),
+        ('shang-ning', .5, .5, .90, 1122, 1398, 12, dict(gain=.24, phase=np.pi, wisps=1.2)), (N, .5, .47, .36, 1186, 1392, 22, S),
+        (J, .68, .5, .46, 1412, 1768, 28, S)]
     t0, t1 = (a.still, a.still) if a.still is not None else (a.start, a.start + a.seconds)
-    return [Word(n, x, y, h, s, e, write=w, **k) for n, x, y, h, s, e, w, k in plan if s <= t1 + 5 and e + 12 >= t0]
+    return [Word(n, x, y, h, s, e, write=w, **k) for n, x, y, h, s, e, w, k in plan if s <= t1 + 5 and e + 26 >= t0]
 
-PLANS = {'sample': sample, 'words': words_only, 'film': film}
+PLANS = {'sample': sample, 'close': close, 'words': words_only, 'film': film}
 words = PLANS[a.plan]()
 
 def mist(t):
@@ -277,12 +324,20 @@ def compose(out, paper, fog, ink, red, dither, lamp):
                 v = (v * (1 - r) + seal[c] * r) * lamp[c] + dither[y, x]
                 out[y, x, c] = int(min(max(v, 0.), 255.))
 
+WISP = .85
 def frame(t):
     e = sum(v * (1 - np.exp(-(t - s) / .2)) * np.exp(-(t - s) / 2) for s, v in notes if 0 < t - s < 13)
     ink = np.zeros((H, W), np.float32)
     for w in words:
         if w.live(t): ink[w.box] += w.ink(t, np.tanh(e * .7) - .3)
-    ink = ink.clip(0, .97)
+    acc = np.zeros((4, H // 2, W // 2))
+    for w in words:
+        if t < w.end + 26: w.smoke(t, acc)
+    if acc.any():
+        soft = sum(nd.gaussian_filter(l.astype(np.float32), g * K / 2) for l, g in zip(acc, SOFT))
+        soft = np.asarray(Image.fromarray(.62 * (1 - np.exp(-soft * WISP * K * K))).resize((W, H), Image.BICUBIC))
+        ink = 1 - (1 - ink) * (1 - soft.clip(0, 1))
+    ink = ink.clip(0, .97).astype(np.float32)
     red = np.zeros((H, W), np.float32)
     for w in words:
         if w.stamp and w.written + 1.5 < t and w.live(t):
