@@ -141,7 +141,8 @@ def grid(name,x0,x1,y0,y1,n,m,fn):
     me=D.meshes.new(name); co=np.stack([XX,YY,ZZ],-1).reshape(-1,3)*S; i=np.arange(k*n).reshape(k,n); q=np.stack([i[:-1,:-1],i[:-1,1:],i[1:,1:],i[1:,:-1]],-1).reshape(-1,4)
     me.vertices.add(len(co)); me.vertices.foreach_set('co',co.astype('f').ravel()); me.loops.add(q.size); me.loops.foreach_set('vertex_index',q.astype('i').ravel()); me.polygons.add(len(q)); me.polygons.foreach_set('loop_start',np.arange(0,q.size,4,dtype='i')); me.update(calc_edges=True); me.polygons.foreach_set('use_smooth',np.ones(len(q),bool)); me.materials.append(m); return link(D.objects.new(name,me))
 cam_p,cam_t,lens=(.22,-1.35,.16),(0,0,-.205),44
-MT=float(sys.argv[7]) if len(sys.argv)>7 else 14.0  # moment in the music, seconds
+PLATES=len(sys.argv)>7 and sys.argv[7]=='plates'   # save the layers that live.py paints on
+MT=float(sys.argv[7]) if len(sys.argv)>7 and not PLATES else 14.0  # moment in the music, seconds
 expo=0
 if look=='water':
     WAT=mat('water',(.002,.006,.009),.015,0,IOR=1.333); wn=nd(WAT,'ShaderNodeTexNoise',Scale=1.1,Detail=3.0); ln(WAT,coord(WAT,(1,.5,1)),wn.inputs['Vector']); bump(WAT,wn.outputs['Fac'],.05,.05)
@@ -175,11 +176,11 @@ elif look=='sand':
     SAND=mat('sand',(.62,.47,.33),.9); a=nd(SAND,'ShaderNodeTexNoise',Scale=90.0,Detail=2.0); ln(SAND,coord(SAND),a.inputs['Vector']); ln(SAND,ramp(SAND,a.outputs['Fac'],[(.3,(.40,.28,.18)),(.5,(.66,.50,.35)),(.72,(.86,.72,.54))]),P(SAND).inputs['Base Color']); bump(SAND,a.outputs['Fac'],.5,.02)
     SR0,SR1=.285,.80      # the vibrating ring of sand around the pan
     WV=sound.Waves(notes.replace('-notes.json','.mp3'))
-    def sand(X,Y,T):
+    def sand(X,Y,T,rake=1):
         r=np.hypot(X,Y); edge=1/(1+np.exp((SR0+.008-r)/.004)); k=1/(1+np.exp((r-SR1)/.004)); x=np.clip(r-.262,0,None)
-        w=WV.height(x,T)*np.clip(x/.03,0,1)*np.exp(-x/.6)*k                 # the sound itself, rolling outward
+        w=0 if T is None else WV.height(x,T)*np.clip(x/.03,0,1)*np.exp(-x/.6)*k                 # the sound itself, rolling outward
         # sound is a push and pull: the raked lines crowd and spread as it passes, and the bed rises and falls with it
-        Z=POOL+.004+edge*k*.0045*np.cos(2*np.pi*(r-.30-2.5*w)/.026)+(1-k)*.0045*np.cos(2*np.pi*Y/.026)+w
+        Z=POOL+.004+rake*edge*k*.0045*np.cos(2*np.pi*(r-.30-2.5*w)/.026)+(1-k)*.0045*np.cos(2*np.pi*Y/.026)+(w if T is not None else 0)
         return Z
     SG=grid('sand',-1.05,1.05,-.95,1.05,950,SAND,lambda X,Y:sand(X,Y,MT))
     # loose grains that hop while the steel rings
@@ -236,6 +237,37 @@ sc.camera=co; sc.frame_set(1)
 sc.render.engine='CYCLES'; y=sc.cycles; y.device='CPU'; y.samples=SPP; y.use_adaptive_sampling=True; y.adaptive_threshold=.02; y.use_denoising=True; y.denoiser='OPENIMAGEDENOISE'; y.max_bounces=10; y.transmission_bounces=10; y.sample_clamp_indirect=6; y.caustics_refractive=False; y.caustics_reflective=False
 sc.view_settings.view_transform='AgX'; sc.view_settings.look='AgX - Medium High Contrast'; sc.view_settings.exposure=expo
 sc.render.resolution_x,sc.render.resolution_y=W,H; sc.render.filepath=out; sc.render.image_settings.file_format='PNG'
+if PLATES:
+    # usage: scene.py sand NOTES.json LAYERS_DIR W H SAMPLES plates
+    import os, time
+    os.makedirs(out,exist_ok=True); sc.render.use_persistent_data=True; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_depth='32'
+    y.sample_clamp_indirect=0; GRAIN.hide_render=True; bg=sc.world.node_tree.nodes['Background'].inputs[1]; AMB=bg.default_value; SUN=l.energy
+    zero=np.zeros(nr*na,'f'); me=SG.data; co=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',co); co=co.reshape(-1,3); GX,GY=(co[:,0]/S).astype('d'),(co[:,1]/S).astype('d')
+    def bed(T,rake): co[:,2]=sand(GX,GY,T,rake)*S; me.vertices.foreach_set('co',co.ravel()); me.update()
+    def shot(name,spp,sun,amb,g=None):
+        q=time.time(); p=out+'/_tmp.exr'
+        if os.path.exists(out+'/'+name+'.npy'): return
+        l.energy=sun; bg.default_value=amb; GL.data.foreach_set('value',(zero if g is None else g).astype('f')); pan.data.update(); y.samples=spp; sc.render.filepath=p; bpy.ops.render.render(write_still=True)
+        im=D.images.load(p); a=np.empty(W*H*4,'f'); im.pixels.foreach_get(a); D.images.remove(im); np.save(out+'/'+name+'.npy',a.reshape(H,W,4)[::-1,:,:3].copy()); print('LAYER',name,round(time.time()-q,1),flush=True)
+    sway=lambda q:setattr(LV,'location',(.4*q,0,.25*q))      # q from -1 to 1 moves the frond 4 cm
+    bed(None,1); sway(0); shot('rake_sun',SPP,SUN,0); shot('rake_amb',SPP,0,AMB)
+    bed(None,0); shot('flat_amb',SPP,0,AMB)
+    for n in range(5): sway(n/2-1); shot('flat_sun%d'%n,SPP,SUN,0)
+    sway(0)
+    rd=sc.render; rd.use_border=True; rd.border_min_x,rd.border_max_x,rd.border_min_y,rd.border_max_y=.2,.8,.15,.7
+    for n in range(11): shot('glow%d'%n,max(8,SPP//3),0,0,MASK[n])
+    rd.use_border=False
+    bed(52.6,1); shot('truth',SPP,SUN,AMB)      # full render at one moment, to compare with
+    # colour table: scene light to screen colour, sampled on a log scale
+    N=48; ax=(np.power(2.0,np.linspace(0,1,N)*np.log2(1+16*64))-1)/64; g=np.stack(np.meshgrid(ax,ax,ax,indexing='ij'),-1).reshape(N*N,N,3)
+    im=D.images.new('lut',N,N*N,float_buffer=True); im.colorspace_settings.name='Linear Rec.709'; im.pixels.foreach_set(np.concatenate([g,np.ones((N*N,N,1))],-1)[::-1].astype('f').ravel())
+    sc.render.image_settings.file_format='TIFF'; sc.render.image_settings.color_depth='16'; sc.render.image_settings.color_mode='RGB'; im.save_render(out+'/lut.tif',scene=sc)
+    # which pixels are sand
+    W1,B0=emit('W1',(1,1,1),1),emit('B0',(0,0,0),0)
+    for o in D.objects:
+        if o.type=='MESH': o.data.materials.clear(); o.data.materials.append(W1 if o is SG else B0)
+    sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_mode='RGB'; shot('mask',SPP,0,0)
+    json.dump(dict(cam=cam_p,target=cam_t,lens=lens,focus=c.dof.focus_distance,fstop=c.dof.aperture_fstop,scale=S,light=[-v for v in sd]),open(out+'/camera.json','w')); os.remove(out+'/_tmp.exr'); sys.exit()
 if len(sys.argv)<=8:
     glow(MT); bpy.ops.render.render(write_still=True); sys.exit()
 # ---------- moving clip (water or sand)

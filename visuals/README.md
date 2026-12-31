@@ -16,10 +16,20 @@ recording itself; in the `water` look each note sends a ring across the surface.
 ## How sound becomes ripples
 
 `sound.py` measures how loud each handpan note and its first two overtones are at every
-moment of the recording. Sand at distance x shows the sound that left the steel x/V seconds
-earlier, slowed 120 times so the eye can follow:
+moment of the recording, and turns that into the height of the sand:
 
-    height(x, t) = sum of A * loudness_j(s) * (250/f_j)^0.7 * cos(2 pi f_j s / 120),  s = t - x/V
+    h(x, t) = sum of A * loudness_j(t - x/VG) * (250/f_j)^0.7 * cos(2 pi f_j (t/1000 - x/C))
 
-Double the pitch gives half the ring spacing: 250 Hz makes rings 7.2 cm apart, 999 Hz makes
-them 1.8 cm apart. Notes that ring together add up. Speed and height are chosen for looks.
+- Double the pitch gives half the ring spacing: 250 Hz makes rings 7.2 cm apart, 999 Hz makes them 1.8 cm apart.
+- Each ring rises and falls at the note's own frequency, slowed 1000 times.
+- Notes that ring together add up. Speed and height are chosen for looks.
+
+## Hours of video
+
+`live.py` paints the moving sand onto layers that Blender renders once, with a fixed camera:
+
+    python scene.py sand sample-notes.json layers 1920 1080 32 plates
+    python live.py layers sample-notes.json out.mp4 40 100
+
+It works out slope, self-shadow and line of sight for the rings in each frame. Compared with
+a full Blender frame at 640x360, sand pixels correlate at 0.965 and differ by about 6 levels out of 255.
