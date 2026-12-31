@@ -1,5 +1,5 @@
 // Worker: turns rendered stereo audio into an MP3, or a WAV inside a zip.
-importScripts('lame.min.js');
+// app.js joins this file to lame.min.js and starts them as one worker.
 const to16=(f)=>{const o=new Int16Array(f.length);for(let i=0;i<f.length;i++){const d=Math.random()-Math.random();o[i]=Math.max(-32768,Math.min(32767,Math.round(f[i]*32767+d)))}return o};
 function mp3(L,R,sr){
   const enc=new lamejs.Mp3Encoder(2,sr,320),out=[],N=1152*50;

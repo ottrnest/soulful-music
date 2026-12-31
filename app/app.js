@@ -175,7 +175,8 @@ let dl=null,ready=null,busy=false;(async()=>{try{dl=await window.claude?.use('do
 const reset=()=>{ready=null;$('go').textContent='Make file';$('dmsg').textContent='';$('prog').hidden=true};
 $('save').onclick=()=>{stop();if(!busy)reset();$('fname').value=P.name;$('dlg').showModal()};$('close').onclick=()=>$('dlg').close();
 for(const i of['fname','fm','fw','raise'])$(i).addEventListener('change',()=>{if(!busy)reset()});
-const encode=(b,kind,name)=>new Promise((ok,no)=>{const w=new Worker('encode.js'),L=b.getChannelData(0).slice(),Q=b.getChannelData(1).slice();w.onmessage=({data:d})=>{if(d.progress!=null)$('prog').value=.4+d.progress*.6;else{w.terminate();d.blob?ok(d.blob):no(Error(d.error))}};w.onerror=e=>{w.terminate();no(Error(e.message||'encoder did not start'))};w.postMessage({L,R:Q,sr:SR,kind,name},[L.buffer,Q.buffer])});
+let wurl=null;const workerUrl=async()=>wurl??=URL.createObjectURL(new Blob(await Promise.all(['lame.min.js','encode.js'].map(async f=>{const r=await fetch(f);if(!r.ok)throw Error('encoder did not load');return await r.text()+';\n'})),{type:'text/javascript'}));
+const encode=async(b,kind,name)=>{const u=await workerUrl();return new Promise((ok,no)=>{const w=new Worker(u),L=b.getChannelData(0).slice(),Q=b.getChannelData(1).slice();w.onmessage=({data:d})=>{if(d.progress!=null)$('prog').value=.4+d.progress*.6;else{w.terminate();d.blob?ok(d.blob):no(Error(d.error))}};w.onerror=e=>{w.terminate();no(Error(e.message||'encoder did not start'))};w.postMessage({L,R:Q,sr:SR,kind,name},[L.buffer,Q.buffer])})};
 async function makeFile(kind,name,raise){const b=await renderMix(P,bufs,v=>$('prog').value=v*.4),lv=levelFor(b.getChannelData(0),b.getChannelData(1),raise);return{blob:await encode(b,kind,name),lv,secs:b.duration}}
 $('go').onclick=async()=>{
   if(busy)return;
