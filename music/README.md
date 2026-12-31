@@ -1,0 +1,10 @@
+# Handpan music
+
+Handpan and singing bowl music synthesised from scratch, tuned so the note B lands on 999 Hz.
+
+    pip install -r requirements.txt
+    python3 handpan.py 200 out.wav        # endless calm music: seconds, output, optional seed
+    python3 dark_to_light.py out.wav      # composed 4:10 piece, also writes out-notes.json
+
+`out-notes.json` lists the time, pitch and strength of every event, for syncing visuals.
+Audio files are ignored by git because they are large; run the scripts to make them.
