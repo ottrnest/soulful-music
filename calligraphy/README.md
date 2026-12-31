@@ -3,9 +3,14 @@
 Ancient forms of 寧 and 靜 bloom in ink on rice paper, breathe slowly, and darken with each handpan note.
 
     pip install -r requirements.txt   # ffmpeg is also needed
-    python ink.py --look parts --notes notes.json --audio track.mp3 --seal-font seal.ttf --out clip.mp4
+    python brush.py --notes notes.json --audio track.flac --seal-font seal.ttf --out sample.mp4
+    sh render_film.sh notes.json seal.ttf pieces/   # the 30-minute video, in one-minute pieces without sound
 
-Looks: `parts`, `melt`, `pair`, `close`, `echo`, `dusk`. Add `--still 12` to save one frame. The notes file is written by the music generator.
+- `brush.py` writes each word with a moving brush. Stroke centre lines are traced from the sourced glyphs. Stroke order, pressure and dry streaks are our interpretation.
+- `film()` in `brush.py` holds the order and timing of the words. `hand()` holds the handwriting motion.
+- `ink.py` is the first version, where the ink only blooms. Looks: `film`, `parts`, `melt`, `pair`, `close`, `echo`, `dusk`.
+
+The notes file is written by the music generator.
 
 ## Glyph sources
 

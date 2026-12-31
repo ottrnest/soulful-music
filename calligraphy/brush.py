@@ -9,6 +9,7 @@ python brush.py ... --still 12 --out still.png
 import argparse, json, subprocess, tempfile
 import numpy as np
 from fontTools.ttLib import TTFont
+from numba import njit
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
@@ -263,29 +264,42 @@ def mist(t):
     f = smooth((f + .5) / 3.2) * (.35 + .65 * smooth((yy / MH - .15) / .6))
     return np.asarray(Image.fromarray(f.astype(np.float32)).resize((W, H), Image.BICUBIC)) * .30
 
+@njit(fastmath=True, cache=True)
+def compose(out, paper, fog, ink, red, dither, lamp):
+    """Paper, then mist, ink, seal and lamplight, one pixel at a time."""
+    tint = (0., -1.5, -6.); mist = (150., 156., 164.); black = (20., 19., 23.); seal = (176., 38., 28.)
+    for y in range(out.shape[0]):
+        for x in range(out.shape[1]):
+            f, k, r = fog[y, x], ink[y, x], red[y, x]
+            for c in range(3):
+                v = (paper[y, x] + tint[c]) * (1 - f) + mist[c] * f
+                v = v * (1 - k) + black[c] * k
+                v = (v * (1 - r) + seal[c] * r) * lamp[c] + dither[y, x]
+                out[y, x, c] = int(min(max(v, 0.), 255.))
+
 def frame(t):
     e = sum(v * (1 - np.exp(-(t - s) / .2)) * np.exp(-(t - s) / 2) for s, v in notes if 0 < t - s < 13)
     ink = np.zeros((H, W), np.float32)
     for w in words:
         if w.live(t): ink[w.box] += w.ink(t, np.tanh(e * .7) - .3)
     ink = ink.clip(0, .97)
-    fog = mist(t)[..., None]
-    base = (paper[..., None] + np.array([0, -1.5, -6], np.float32)) * (1 - fog) + np.array([150, 156, 164], np.float32) * fog
-    img = base * (1 - ink[..., None]) + np.array([20, 19, 23], np.float32) * ink[..., None]
+    red = np.zeros((H, W), np.float32)
     for w in words:
         if w.stamp and w.written + 1.5 < t and w.live(t):
-            bx, red = w.stamp; r = (red * smooth((t - w.written - 1.5) / .5) * (1 - w.out(t)))[..., None]
-            img[bx] = img[bx] * (1 - r) + np.array([176, 38, 28], np.float32) * r
+            red[w.stamp[0]] = w.stamp[1] * (smooth((t - w.written - 1.5) / .5) * (1 - w.out(t)))
+    lamp = np.ones(3)
     if a.plan == 'film':  # white until 11:40, then a lamp slowly turned down until 28:20
-        img *= (1 - .70 * smooth((t - 700) / 1000)) ** np.array([1, 1.17, 1.45], np.float32)
-    return np.clip(img + dither, 0, 255).astype(np.uint8)
+        lamp = (1 - .70 * smooth((t - 700) / 1000)) ** np.array([1, 1.17, 1.45])
+    out = np.empty((H, W, 3), np.uint8)
+    compose(out, paper.astype(np.float32), mist(t).astype(np.float32), ink, red, dither[..., 0], lamp)
+    return out
 
 if a.still is not None:
     Image.fromarray(frame(a.still)).save(a.out)
 else:
     cmd = ['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(a.fps), '-i', '-']
     if a.audio: cmd += ['-ss', str(a.start), '-i', a.audio, '-af', f'afade=t=in:d=1,afade=t=out:st={a.seconds-3}:d=3', '-c:a', 'aac', '-b:a', '192k']
-    cmd += ['-t', str(a.seconds), '-c:v', 'libx264', '-crf', str(a.crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', a.out]
+    cmd += ['-t', str(a.seconds), '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-crf', str(a.crf), '-pix_fmt', 'yuv420p', '-movflags', '+faststart', a.out]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     for i in range(int(a.seconds * a.fps)): p.stdin.write(frame(a.start + i / a.fps).tobytes())
     p.stdin.close(); raise SystemExit(p.wait())
