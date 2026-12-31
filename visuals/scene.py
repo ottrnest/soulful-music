@@ -136,12 +136,12 @@ def world(stops,strength=1):
     e=r.color_ramp.elements; e[0].position,e[0].color=stops[0][0],(*stops[0][1],1); e[1].position,e[1].color=stops[-1][0],(*stops[-1][1],1)
     for p,c in stops[1:-1]: q=e.new(p); q.color=(*c,1)
     nt.links.new(g.outputs['Generated'],x.inputs[0]); nt.links.new(x.outputs['Z'],r.inputs[0]); nt.links.new(r.outputs[0],b.inputs[0]); b.inputs[1].default_value=strength
-def grid(name,x0,x1,y0,y1,n,m,fn):
-    xs=np.linspace(x0,x1,n); k=int(n*(y1-y0)/(x1-x0)); ys=np.linspace(y0,y1,k); XX,YY=np.meshgrid(xs,ys); ZZ=fn(XX,YY)
+def grid(name,x0,x1,y0,y1,n,m,fn,rows=None):
+    xs=np.linspace(x0,x1,n); k=rows or int(n*(y1-y0)/(x1-x0)); ys=np.linspace(y0,y1,k); XX,YY=np.meshgrid(xs,ys); ZZ=fn(XX,YY)
     me=D.meshes.new(name); co=np.stack([XX,YY,ZZ],-1).reshape(-1,3)*S; i=np.arange(k*n).reshape(k,n); q=np.stack([i[:-1,:-1],i[:-1,1:],i[1:,1:],i[1:,:-1]],-1).reshape(-1,4)
     me.vertices.add(len(co)); me.vertices.foreach_set('co',co.astype('f').ravel()); me.loops.add(q.size); me.loops.foreach_set('vertex_index',q.astype('i').ravel()); me.polygons.add(len(q)); me.polygons.foreach_set('loop_start',np.arange(0,q.size,4,dtype='i')); me.update(calc_edges=True); me.polygons.foreach_set('use_smooth',np.ones(len(q),bool)); me.materials.append(m); return link(D.objects.new(name,me))
 cam_p,cam_t,lens=(.22,-1.35,.16),(0,0,-.205),44
-MOON=len(sys.argv)>7 and sys.argv[7]=='moon'; PLATES=MOON or len(sys.argv)>7 and sys.argv[7]=='plates'   # save the layers that live.py paints on
+PLATES=len(sys.argv)>7 and sys.argv[7]=='plates'   # save the layers that live.py paints on
 MT=float(sys.argv[7]) if len(sys.argv)>7 and not PLATES else 14.0  # moment in the music, seconds
 expo=0
 if look=='water':
@@ -173,49 +173,30 @@ if look=='water':
     for x,y,r in[(-.47,.16,.085),(.50,.24,.10)]: bowl(x,y,POOL-.02,r,BOWL)   # half-floating singing bowls
     area((-.9,.75,.75),(0,0,-.1),.5,1050,(1,.62,.32)); area((.9,-.35,1.0),(0,0,-.1),.9,200,(.45,.68,1)); area((0,1.4,.9),(0,0,0),.8,260,(.4,.65,1))
 elif look=='sand':
+    import field as F_
+    cam_p,cam_t,lens=(.13,-1.50,.115),(0,0,-.130),36
+    LEVEL=POOL+.004
     SAND=mat('sand',(.62,.47,.33),.9); a=nd(SAND,'ShaderNodeTexNoise',Scale=90.0,Detail=2.0); ln(SAND,coord(SAND),a.inputs['Vector']); ln(SAND,ramp(SAND,a.outputs['Fac'],[(.3,(.40,.28,.18)),(.5,(.66,.50,.35)),(.72,(.86,.72,.54))]),P(SAND).inputs['Base Color']); bump(SAND,a.outputs['Fac'],.5,.02)
-    SR0,SR1=.285,.80      # the vibrating ring of sand around the pan
-    WV=sound.Waves(notes.replace('-notes.json','.mp3'))
-    def sand(X,Y,T,rake=1):
-        r=np.hypot(X,Y); edge=1/(1+np.exp((SR0+.008-r)/.004)); k=1/(1+np.exp((r-SR1)/.004)); x=np.clip(r-.262,0,None)
-        w=0 if T is None else WV.height(x,T)*np.clip(x/.03,0,1)*np.exp(-x/.6)*k                 # the sound itself, rolling outward
-        # sound is a push and pull: the raked lines crowd and spread as it passes, and the bed rises and falls with it
-        Z=POOL+.004+rake*edge*k*.0045*np.cos(2*np.pi*(r-.30-2.5*w)/.026)+(1-k)*.0045*np.cos(2*np.pi*Y/.026)+(w if T is not None else 0)
-        return Z
-    SG=grid('sand',-1.05,1.05,-.95,1.05,950,SAND,lambda X,Y:sand(X,Y,MT))
-    # loose grains that hop while the steel rings
-    NG=5200; rg=np.random.RandomState(5); gr=np.sqrt(rg.uniform(.275**2,.78**2,NG)); gt=rg.uniform(0,2*np.pi,NG); GX0,GY0=gr*np.cos(gt),gr*np.sin(gt); gs=rg.uniform(.0006,.0013,NG); gj=rg.uniform(.35,1,NG); gp=rg.uniform(0,1,NG)
-    OV=np.array([(1,0,0),(0,1,0),(-1,0,0),(0,-1,0),(0,0,1),(0,0,-1)],float); OF=[(0,1,4),(1,2,4),(2,3,4),(3,0,4),(1,0,5),(2,1,5),(3,2,5),(0,3,5)]
-    def grains(T):
-        z=sand(GX0,GY0,T)+gs*.6; up=np.zeros(NG)
-        for t,k,i,v in EV:
-            d=T-t-(gr-.262)/1.6
-            if k!='pan': continue
-            vz=.22*v*np.exp(-np.clip(d,0,None)/.75)*gj; per=2*vz/9.81; hop=(d>0)&(d<4)&(vz>.07)
-            f=np.mod(d/np.maximum(per,1e-4)+gp,1); up=np.maximum(up,np.where(hop,vz*f*per-.5*9.81*(f*per)**2,0))
-        c=np.stack([GX0,GY0,z+up],-1)[:,None,:]+OV[None]*gs[:,None,None]
-        return (c*S).reshape(-1,3)
-    GRM=mat('grain',(.80,.62,.42),.6)
-    GRAIN=mesh('grains',grains(MT).tolist(),[tuple(a+6*j for a in f) for j in range(NG) for f in OF],GRM)
-    WALL=mat('wall',(.74,.60,.47),.95); w=nd(WALL,'ShaderNodeTexNoise',Scale=.5,Detail=10.0,Roughness=.65); ln(WALL,coord(WALL),w.inputs['Vector']); bump(WALL,w.outputs['Fac'],.4,.15); ln(WALL,ramp(WALL,w.outputs['Fac'],[(.3,(.60,.45,.34)),(.7,(.80,.66,.52))]),P(WALL).inputs['Base Color'])
-    bpy.ops.mesh.primitive_plane_add(size=80,location=(0,10.4,0),rotation=(math.pi/2,0,0)); bpy.context.object.data.materials.append(WALL)
+    SG=grid('sand',F_.X0,F_.X1-F_.D,F_.Y0,F_.Y1-F_.D,F_.R.shape[1],SAND,lambda X,Y:np.zeros_like(X)+LEVEL,F_.R.shape[0])
+    bpy.ops.mesh.primitive_plane_add(size=900,location=(0,400,(LEVEL-.0004)*S)); FAR=bpy.context.object; FAR.data.materials.append(SAND)
     world([(0,(.30,.25,.22)),(.5,(.42,.38,.36)),(1,(.30,.36,.46))],.42)
-    l=D.lights.new('sun','SUN'); l.energy=5.2; l.color=(1,.76,.50); l.angle=.018; o=link(D.objects.new('sun',l)); sd=Vector((-.74,.50,-.52) if MOON else (.80,.62,-.43)).normalized(); l.color=(.60,.76,1) if MOON else (1,.76,.50); o.rotation_euler=sd.to_track_quat('-Z','Y').to_euler()
-    LEAF=mat('leaf',(.05,.1,.03),.6)
-    cam_p,cam_t,lens=(.20,-1.28,.27),(0,.02,-.245),44
-    LV=link(D.objects.new('sway',None))
-    # palm frond out of frame throws the shadows
-    for (tx,tz,ang,ln_) in[(-.05,.02,.45,.62),(.62,-.12,2.4,.5)]:
-        c=Vector((tx,1.04,tz))-sd*1.75
-        for i in range(17):
-            t=i/16; b=c+Vector((math.cos(ang),0,math.sin(ang)))*(t-.5)*ln_
-            for q in(-1,1):
-                dv=Vector((math.cos(ang+q*(1.15-.5*t)),0,math.sin(ang+q*(1.15-.5*t)))); n=Vector((-dv.z,0,dv.x)); Lh=.24*math.sin(math.pi*(.15+.8*t))
-                mesh('lf',[(b)*S,(b+dv*Lh*.4+n*.011)*S,(b+dv*Lh)*S,(b+dv*Lh*.4-n*.011)*S],[(0,1,2,3)],LEAF,False).parent=LV
-    bowl(-.52,.36,POOL,.10,BOWL); bowl(.58,.50,POOL,.075,BOWL)
-    STONE=mat('stone',(.10,.095,.09),.55); sn=nd(STONE,'ShaderNodeTexNoise',Scale=3.0,Detail=8.0); ln(STONE,coord(STONE),sn.inputs['Vector']); bump(STONE,sn.outputs['Fac'],.2,.05)
-    for x,z,a,b in[(.60,.018,.075,.030),(.605,.066,.052,.022),(.598,.100,.034,.016)]:
-        o=sph('st',(x,.08,POOL+z),1/S,STONE); o.scale=(a*S,a*.82*S,b*S)
+    l=D.lights.new('sun','SUN'); l.energy=5.2; l.angle=.018; LO=link(D.objects.new('sun',l))
+    LAMPS={'dawn':((-.93,.12,-.27),(1,.74,.56)),'noon':((.55,.47,-.78),(1,.95,.86)),'sunset':((.92,-.20,-.26),(1,.60,.38)),'moon':((-.62,-.45,-.52),(.60,.76,1))}
+    def lamp(n):
+        d=Vector(LAMPS[n][0]).normalized(); l.color=LAMPS[n][1]; LO.rotation_euler=d.to_track_quat('-Z','Y').to_euler(); return [-v for v in d]
+    lamp('noon')
+    STONE=mat('stone',(.12,.115,.105),.62); sn=nd(STONE,'ShaderNodeTexNoise',Scale=2.4,Detail=10.0,Roughness=.7); ln(STONE,coord(STONE),sn.inputs['Vector']); bump(STONE,sn.outputs['Fac'],.55,.08); ln(STONE,ramp(STONE,sn.outputs['Fac'],[(.32,(.055,.052,.05)),(.52,(.15,.14,.125)),(.7,(.30,.275,.24))]),P(STONE).inputs['Base Color'])
+    def rock(x,y,z,a,b,c,seed,rough=.15):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=6,radius=1); o=bpy.context.object
+        for v in o.data.vertices:
+            q=v.co.normalized(); n=noise.fractal(q*1.1+Vector((seed*3.7,seed,0)),1.0,2.1,3)+.18*noise.fractal(q*5+Vector((seed,0,0)),1.0,2.1,4); q=q*(1+rough*n); v.co=Vector((q.x*a,q.y*b,q.z*c))*S
+        o.location=Vector((x,y,z))*S; bpy.ops.object.shade_smooth(); o.data.materials.append(STONE)
+    for name,x,y,a,rings,e in F_.THINGS:
+        if name.startswith('bowl'): bowl(x,y,LEVEL-.004,a*1.5,BOWL)
+        if name=='rock': rock(x,y,LEVEL+.018,a*1.02,a*.92,.075,1)
+        if name=='pebble': rock(x,y,LEVEL+.006,a*1.02,a*.9,.026,5)
+        if name=='cairn':
+            for z,q,h_,sd_ in[(.020,1.0,.033,2),(.068,.68,.023,3),(.103,.44,.017,7)]: rock(x+.004*sd_%.01,y,LEVEL+z,a*q,a*q*.86,h_,sd_,.10)
 else:
     TAB=wood('table',0,(.022,.009,.005),(.105,.045,.02),.9,.24)
     bpy.ops.mesh.primitive_plane_add(size=70,location=(0,0,POOL*S)); bpy.context.object.data.materials.append(TAB)
@@ -241,41 +222,40 @@ if PLATES:
     # usage: scene.py sand NOTES.json LAYERS_DIR W H SAMPLES plates
     import os, time
     os.makedirs(out,exist_ok=True); sc.render.use_persistent_data=True; sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_depth='32'
-    y.sample_clamp_indirect=0; GRAIN.hide_render=True; bg=sc.world.node_tree.nodes['Background'].inputs[1]; AMB=bg.default_value; SUN=l.energy
-    zero=np.zeros(nr*na,'f'); me=SG.data; co=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',co); co=co.reshape(-1,3); GX,GY=(co[:,0]/S).astype('d'),(co[:,1]/S).astype('d')
-    def bed(T,rake): co[:,2]=sand(GX,GY,T,rake)*S; me.vertices.foreach_set('co',co.ravel()); me.update()
+    y.sample_clamp_indirect=0; bg=sc.world.node_tree.nodes['Background'].inputs[1]; AMB=bg.default_value; SUN=l.energy
+    zero=np.zeros(nr*na,'f'); me=SG.data; co=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',co); co=co.reshape(-1,3)
+    def bed(h): co[:,2]=(LEVEL+(0 if h is None else h.ravel()))*S; me.vertices.foreach_set('co',co.ravel()); me.update()
     def shot(name,spp,sun,amb,g=None):
         q=time.time(); p=out+'/_tmp%d.exr'%os.getpid()
         if os.path.exists(out+'/'+name+'.npy'): return
         l.energy=sun; bg.default_value=amb; GL.data.foreach_set('value',(zero if g is None else g).astype('f')); pan.data.update(); y.samples=spp; sc.render.filepath=p; bpy.ops.render.render(write_still=True)
-        im=D.images.load(p); a=np.empty(W*H*4,'f'); im.pixels.foreach_get(a); D.images.remove(im); np.save(out+'/'+name+'.npy',a.reshape(H,W,4)[::-1,:,:3].copy()); print('LAYER',name,round(time.time()-q,1),flush=True)
-    if MOON:      # the same garden under a cool light from the other side; run after the plates
-        bed(None,1); shot('rake_moon',SPP,SUN,0); bed(None,0); shot('flat_moon',SPP,SUN,0)
-        json.dump(dict(light=[-v for v in sd]),open(out+'/moon.json','w')); sys.exit()
-    bed(None,1); shot('rake_sun',SPP,SUN,0); shot('rake_amb',SPP,0,AMB)
-    bed(None,0); shot('flat_amb',SPP,0,AMB)
-    shot('flat_sun',SPP,SUN,0)
-    rd=sc.render; rd.use_border=True; rd.border_min_x,rd.border_max_x,rd.border_min_y,rd.border_max_y=.2,.8,.15,.7
-    for n in range(11): shot('glow%d'%n,max(8,SPP//3),0,0,MASK[n])
-    rd.use_border=False
-    if W<1000: bed(52.6,1); shot('truth',SPP,SUN,AMB)      # full render at one moment, to compare with
+        im=D.images.load(p); a=np.empty(W*H*4,'f'); im.pixels.foreach_get(a); D.images.remove(im); os.remove(p); np.save(out+'/'+name+'.npy',a.reshape(H,W,4)[::-1,:,:3].copy()); print('LAYER',name,round(time.time()-q,1),flush=True)
+    bed(None); info=dict(cam=cam_p,target=cam_t,lens=lens,focus=c.dof.focus_distance,fstop=c.dof.aperture_fstop,scale=S,lights={n:lamp(n) for n in LAMPS}); json.dump(info,open(out+'/camera.json','w'))
     # colour table: scene light to screen colour, sampled on a log scale
     N=48; ax=(np.power(2.0,np.linspace(0,1,N)*np.log2(1+16*64))-1)/64; g=np.stack(np.meshgrid(ax,ax,ax,indexing='ij'),-1).reshape(N*N,N,3)
     im=D.images.new('lut',N,N*N,float_buffer=True); im.colorspace_settings.name='Linear Rec.709'; im.pixels.foreach_set(np.concatenate([g,np.ones((N*N,N,1))],-1)[::-1].astype('f').ravel())
-    sc.render.image_settings.file_format='TIFF'; sc.render.image_settings.color_depth='16'; sc.render.image_settings.color_mode='RGB'; im.save_render(out+'/lut.tif',scene=sc)
-    # which pixels are sand
+    st=sc.render.image_settings; st.file_format='TIFF'; st.color_depth='16'; st.color_mode='RGB'; im.save_render(out+'/lut.tif',scene=sc); st.file_format='OPEN_EXR'; st.color_depth='32'
+    for n in LAMPS: lamp(n); shot('flat_'+n,SPP,SUN,0)
+    lamp('noon'); shot('flat_amb',SPP,0,AMB)
+    rd=sc.render; rd.use_border=True; rd.border_min_x,rd.border_max_x,rd.border_min_y,rd.border_max_y=.22,.78,.15,.62
+    for n in range(11): shot('glow%d'%n,max(8,SPP//3),0,0,MASK[n])
+    rd.use_border=False
+    if W<1000:                                  # full renders with raked sand, to compare the painter with
+        B=F_.Bed(); WV=sound.Waves(notes.replace('-notes.json','.mp3'),json.load(open(notes))); bed(B.build(WV.height(np.minimum(F_.S,1.299),52.6)))
+        for n in LAMPS: lamp(n); shot('truth_'+n,SPP,SUN,0)
+        shot('truth_amb',SPP,0,AMB); bed(None)
+    # which pixels are sand, and which are open sky
     W1,B0=emit('W1',(1,1,1),1),emit('B0',(0,0,0),0)
     for o in D.objects:
-        if o.type=='MESH': o.data.materials.clear(); o.data.materials.append(W1 if o is SG else B0)
-    sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_mode='RGB'; shot('mask',SPP,0,0)
-    json.dump(dict(cam=cam_p,target=cam_t,lens=lens,focus=c.dof.focus_distance,fstop=c.dof.aperture_fstop,scale=S,light=[-v for v in sd]),open(out+'/camera.json','w')); os.remove(out+'/_tmp%d.exr'%os.getpid()); sys.exit()
+        if o.type=='MESH': o.data.materials.clear(); o.data.materials.append(W1 if o in(SG,FAR) else B0)
+    shot('mask',SPP,0,0); sys.exit()
 if len(sys.argv)<=8:
     glow(MT); bpy.ops.render.render(write_still=True); sys.exit()
-# ---------- moving clip (water or sand)
+# ---------- moving clip (water look; live.py makes the sand videos)
 import os, time
 t0,t1,fps=float(sys.argv[7]),float(sys.argv[8]),int(sys.argv[9]); part,parts=(int(sys.argv[10]),int(sys.argv[11])) if len(sys.argv)>11 else (0,1)
 os.makedirs(out,exist_ok=True); sc.render.use_persistent_data=True
-G=WG if look=='water' else SG; surf=hum if look=='water' else sand
+G=WG; surf=hum
 me=G.data; co=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',co); co=co.reshape(-1,3); GX,GY=(co[:,0]/S).astype('d'),(co[:,1]/S).astype('d')
 lans=[(o,o.location.copy()) for o in D.objects if o.name.startswith('lan')]
 cam0=Vector(cam_p); n=int(round((t1-t0)*fps))
@@ -284,9 +264,6 @@ for f in range(part,n,parts):
     if os.path.exists(p): continue
     T=t0+f/fps; q=time.time(); glow(T); co[:,2]=surf(GX,GY,T)*S; me.vertices.foreach_set('co',co.ravel()); me.update()
     for k,(o,l) in enumerate(lans): o.location=l+Vector((.12*S*math.sin(T*.05+k),0,.004*S*math.sin(T*.9+k*2)))
-    if look=='sand':
-        GRAIN.data.vertices.foreach_set('co',grains(T).astype('f').ravel()); GRAIN.data.update()
-        LV.location=(.10*math.sin(T*.63),0,.07*math.sin(T*.47+1))
     cp=cam0+Vector((.05*math.sin(2*math.pi*T/120),0,.006*math.sin(2*math.pi*T/10)))   # the camera breathes once per bar
     co_=sc.camera; co_.location=cp*S; co_.rotation_euler=(Vector(cam_t)-cp).to_track_quat('-Z','Y').to_euler()
     sc.render.filepath=p; bpy.ops.render.render(write_still=True); print('FRAME',f,round(time.time()-q,1),flush=True)
