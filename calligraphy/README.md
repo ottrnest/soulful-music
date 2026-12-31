@@ -18,7 +18,7 @@ The notes file is written by the music generator.
 
 - Captions: Noto Serif TC and EB Garamond, SIL OFL 1.1, cut down to the characters used (`fonts/`).
 - Oracle bone: Oracular 鏡原甲骨文 by Peichao Qin, SIL OFL 1.1 (`fonts/`).
-- Small seal: 全字庫說文解字 from CNS11643 (https://www.cns11643.gov.tw), Taiwan open government data, credit required. Not included here; npm package `@fontpkg/ebas` carries it. Check the licence at the source before publishing a video.
+- Small seal: 全字庫說文解字, offered on https://www.cns11643.gov.tw. Checked 2026-12-31: the site's license page (pageView.jsp?ID=59) allows products made with the site's fonts if the source is credited, but its list of font files names only the Song and Kai fonts, not this one. Credit line: 數位發展部，CNS11643中文標準交換碼全字庫網站，https://www.cns11643.gov.tw。 The font is not included here; npm package `@fontpkg/ebas` carries it.
 - `ancient-forms.png` marks the periods that are attested but still need an image.
 
 Use 寧, not 宁: before simplification 宁 was a separate character, read zhù, meaning to store.
