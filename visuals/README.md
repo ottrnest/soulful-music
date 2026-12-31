@@ -29,7 +29,10 @@ moment of the recording, and turns that into the height of the sand:
 `live.py` paints the moving sand onto layers that Blender renders once, with a fixed camera:
 
     python scene.py sand sample-notes.json layers 1920 1080 32 plates
-    python live.py layers sample-notes.json out.mp4 40 100
+    python live.py layers sample-notes.json out.mp4 0 80 24 44 66
+
+Run `scene.py` a second time with `moon` in place of `plates` to add the moonlight layers.
+Two more numbers after the frame rate set when the sunset starts and ends, in seconds.
 
 It works out slope, self-shadow and line of sight for the rings in each frame. Compared with
 a full Blender frame at 640x360, sand pixels correlate at 0.965 and differ by about 6 levels out of 255.

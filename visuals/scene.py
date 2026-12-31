@@ -141,7 +141,7 @@ def grid(name,x0,x1,y0,y1,n,m,fn):
     me=D.meshes.new(name); co=np.stack([XX,YY,ZZ],-1).reshape(-1,3)*S; i=np.arange(k*n).reshape(k,n); q=np.stack([i[:-1,:-1],i[:-1,1:],i[1:,1:],i[1:,:-1]],-1).reshape(-1,4)
     me.vertices.add(len(co)); me.vertices.foreach_set('co',co.astype('f').ravel()); me.loops.add(q.size); me.loops.foreach_set('vertex_index',q.astype('i').ravel()); me.polygons.add(len(q)); me.polygons.foreach_set('loop_start',np.arange(0,q.size,4,dtype='i')); me.update(calc_edges=True); me.polygons.foreach_set('use_smooth',np.ones(len(q),bool)); me.materials.append(m); return link(D.objects.new(name,me))
 cam_p,cam_t,lens=(.22,-1.35,.16),(0,0,-.205),44
-PLATES=len(sys.argv)>7 and sys.argv[7]=='plates'   # save the layers that live.py paints on
+MOON=len(sys.argv)>7 and sys.argv[7]=='moon'; PLATES=MOON or len(sys.argv)>7 and sys.argv[7]=='plates'   # save the layers that live.py paints on
 MT=float(sys.argv[7]) if len(sys.argv)>7 and not PLATES else 14.0  # moment in the music, seconds
 expo=0
 if look=='water':
@@ -200,7 +200,7 @@ elif look=='sand':
     WALL=mat('wall',(.74,.60,.47),.95); w=nd(WALL,'ShaderNodeTexNoise',Scale=.5,Detail=10.0,Roughness=.65); ln(WALL,coord(WALL),w.inputs['Vector']); bump(WALL,w.outputs['Fac'],.4,.15); ln(WALL,ramp(WALL,w.outputs['Fac'],[(.3,(.60,.45,.34)),(.7,(.80,.66,.52))]),P(WALL).inputs['Base Color'])
     bpy.ops.mesh.primitive_plane_add(size=80,location=(0,10.4,0),rotation=(math.pi/2,0,0)); bpy.context.object.data.materials.append(WALL)
     world([(0,(.30,.25,.22)),(.5,(.42,.38,.36)),(1,(.30,.36,.46))],.42)
-    l=D.lights.new('sun','SUN'); l.energy=5.2; l.color=(1,.76,.50); l.angle=.018; o=link(D.objects.new('sun',l)); sd=Vector((.80,.62,-.43)).normalized(); o.rotation_euler=sd.to_track_quat('-Z','Y').to_euler()
+    l=D.lights.new('sun','SUN'); l.energy=5.2; l.color=(1,.76,.50); l.angle=.018; o=link(D.objects.new('sun',l)); sd=Vector((-.74,.50,-.52) if MOON else (.80,.62,-.43)).normalized(); l.color=(.60,.76,1) if MOON else (1,.76,.50); o.rotation_euler=sd.to_track_quat('-Z','Y').to_euler()
     LEAF=mat('leaf',(.05,.1,.03),.6)
     cam_p,cam_t,lens=(.20,-1.28,.27),(0,.02,-.245),44
     LV=link(D.objects.new('sway',None))
@@ -245,19 +245,20 @@ if PLATES:
     zero=np.zeros(nr*na,'f'); me=SG.data; co=np.empty(len(me.vertices)*3,'f'); me.vertices.foreach_get('co',co); co=co.reshape(-1,3); GX,GY=(co[:,0]/S).astype('d'),(co[:,1]/S).astype('d')
     def bed(T,rake): co[:,2]=sand(GX,GY,T,rake)*S; me.vertices.foreach_set('co',co.ravel()); me.update()
     def shot(name,spp,sun,amb,g=None):
-        q=time.time(); p=out+'/_tmp.exr'
+        q=time.time(); p=out+'/_tmp%d.exr'%os.getpid()
         if os.path.exists(out+'/'+name+'.npy'): return
         l.energy=sun; bg.default_value=amb; GL.data.foreach_set('value',(zero if g is None else g).astype('f')); pan.data.update(); y.samples=spp; sc.render.filepath=p; bpy.ops.render.render(write_still=True)
         im=D.images.load(p); a=np.empty(W*H*4,'f'); im.pixels.foreach_get(a); D.images.remove(im); np.save(out+'/'+name+'.npy',a.reshape(H,W,4)[::-1,:,:3].copy()); print('LAYER',name,round(time.time()-q,1),flush=True)
-    sway=lambda q:setattr(LV,'location',(.4*q,0,.25*q))      # q from -1 to 1 moves the frond 4 cm
-    bed(None,1); sway(0); shot('rake_sun',SPP,SUN,0); shot('rake_amb',SPP,0,AMB)
+    if MOON:      # the same garden under a cool light from the other side; run after the plates
+        bed(None,1); shot('rake_moon',SPP,SUN,0); bed(None,0); shot('flat_moon',SPP,SUN,0)
+        json.dump(dict(light=[-v for v in sd]),open(out+'/moon.json','w')); sys.exit()
+    bed(None,1); shot('rake_sun',SPP,SUN,0); shot('rake_amb',SPP,0,AMB)
     bed(None,0); shot('flat_amb',SPP,0,AMB)
-    for n in range(5): sway(n/2-1); shot('flat_sun%d'%n,SPP,SUN,0)
-    sway(0)
+    shot('flat_sun',SPP,SUN,0)
     rd=sc.render; rd.use_border=True; rd.border_min_x,rd.border_max_x,rd.border_min_y,rd.border_max_y=.2,.8,.15,.7
     for n in range(11): shot('glow%d'%n,max(8,SPP//3),0,0,MASK[n])
     rd.use_border=False
-    bed(52.6,1); shot('truth',SPP,SUN,AMB)      # full render at one moment, to compare with
+    if W<1000: bed(52.6,1); shot('truth',SPP,SUN,AMB)      # full render at one moment, to compare with
     # colour table: scene light to screen colour, sampled on a log scale
     N=48; ax=(np.power(2.0,np.linspace(0,1,N)*np.log2(1+16*64))-1)/64; g=np.stack(np.meshgrid(ax,ax,ax,indexing='ij'),-1).reshape(N*N,N,3)
     im=D.images.new('lut',N,N*N,float_buffer=True); im.colorspace_settings.name='Linear Rec.709'; im.pixels.foreach_set(np.concatenate([g,np.ones((N*N,N,1))],-1)[::-1].astype('f').ravel())
@@ -267,7 +268,7 @@ if PLATES:
     for o in D.objects:
         if o.type=='MESH': o.data.materials.clear(); o.data.materials.append(W1 if o is SG else B0)
     sc.render.image_settings.file_format='OPEN_EXR'; sc.render.image_settings.color_mode='RGB'; shot('mask',SPP,0,0)
-    json.dump(dict(cam=cam_p,target=cam_t,lens=lens,focus=c.dof.focus_distance,fstop=c.dof.aperture_fstop,scale=S,light=[-v for v in sd]),open(out+'/camera.json','w')); os.remove(out+'/_tmp.exr'); sys.exit()
+    json.dump(dict(cam=cam_p,target=cam_t,lens=lens,focus=c.dof.focus_distance,fstop=c.dof.aperture_fstop,scale=S,light=[-v for v in sd]),open(out+'/camera.json','w')); os.remove(out+'/_tmp%d.exr'%os.getpid()); sys.exit()
 if len(sys.argv)<=8:
     glow(MT); bpy.ops.render.render(write_still=True); sys.exit()
 # ---------- moving clip (water or sand)
