@@ -8,13 +8,15 @@ Ancient forms of 寧 and 靜 bloom in ink on rice paper, breathe slowly, and dar
 
 - `brush.py` writes each word with a moving brush. Stroke centre lines are traced from the sourced glyphs. Stroke order, pressure and dry streaks are our interpretation.
 - `SLOW` sets the pace of the brush. `wisps()` and `smoke()` draw the ink that drifts off the strokes.
-- `film()` in `brush.py` holds the order and timing of the words. `hand()` holds the handwriting motion.
+- `Creature` draws the small fish and birds. `flow()` carries a fading word's ink to the next one. `on_note()` places each touch of the brush on a strike or chord.
+- `SCENES` in `brush.py` holds the order of the words and how long each one rests. `hand()` holds the handwriting motion.
 - `ink.py` is the first version, where the ink only blooms. Looks: `film`, `parts`, `melt`, `pair`, `close`, `echo`, `dusk`.
 
 The notes file is written by the music generator.
 
-## Glyph sources
+## Fonts and glyph sources
 
+- Captions: Noto Serif TC and EB Garamond, SIL OFL 1.1, cut down to the characters used (`fonts/`).
 - Oracle bone: Oracular 鏡原甲骨文 by Peichao Qin, SIL OFL 1.1 (`fonts/`).
 - Small seal: 全字庫說文解字 from CNS11643 (https://www.cns11643.gov.tw), Taiwan open government data, credit required. Not included here; npm package `@fontpkg/ebas` carries it. Check the licence at the source before publishing a video.
 - `ancient-forms.png` marks the periods that are attested but still need an image.
